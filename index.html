@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>IP 纯净度体检 v1.0</title>
+<title>IP 纯净度体检 v1.2</title>
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--text:#1a1d21;--muted:#667085;--line:#e4e7ec;--green:#067647;--green-bg:#dcfae6;--yellow:#b54708;--yellow-bg:#fef0c7;--red:#b42318;--red-bg:#fee4e2;--grey:#475467;--grey-bg:#f2f4f7;--blue:#175cd3;--blue-bg:#eff8ff}
 *{box-sizing:border-box}
@@ -56,7 +56,7 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
 <div class="wrap">
 <header>
 <h1>IP 纯净度体检</h1>
-<p>v1.0 免 Key 版 · 一次查多个 IP，横向对比，自动留档，给出能用来干什么的建议。不用再一个个平台去查、查完还记不住。</p>
+<p>v1.2 免 Key 版 · 一次查多个 IP，横向对比，自动留档，给出能用来干什么的建议。不用再一个个平台去查、查完还记不住。</p>
 </header>
 
 <div class="card">
@@ -114,7 +114,7 @@ footer{color:var(--muted);font-size:12px;margin-top:18px}
 <footer>
 <p>v1 能自动查的（免 Key、浏览器直调已实测可用）：归属与 ASN（ipwho.is / ipapi.is / ipinfo.io）、反向解析 PTR、SpamCop / SORBS / Barracuda / DroneBL 黑名单（经 Cloudflare DNS-over-HTTPS 查）。<br>
 Spamhaus ZEN 有个坑：它会拒绝公共 DNS 解析器的查询，经 Cloudflare / Google DNS 查一律返回 127.255.255.254，不是真上榜。所以 v1 里 Spamhaus 只标“无法直查”，不谎报干净，也不谎报上榜，点直达链接去官网查为准。<br>
-分数口径：100 分起扣，SpamCop 上榜 -25，Barracuda -20，DroneBL -20，SORBS -15，Spamhaus 上榜 -40（v1 查不到故不扣），无 PTR 记录 -5。机房 IP 本身不扣分，但用途建议里会单独说明：机房 IP 不适合注册 Oracle / 登录 AI 账号，适合做节点和服务器。<br>
+分数口径：100 分起扣，SpamCop 上榜 -25，Barracuda -20，DroneBL -20，SORBS -15，Spamhaus 上榜 -40（v1 查不到故不扣）。机房 / 托管 IP 直接 -30：AI、注册、流媒体这些平台本来就会把机房 IP 另眼相看，分数是按“能不能注册、登录”打的，不只是“有没有上邮件黑名单”。校准参考：IPure 给同样是机房的 8.8.8.8 只打 68 分，所以干净机房 IP 也就 65-70 分这个区间，100 分只留给家宽 / 原生住宅 IP。无 PTR 记录 -5；有 PTR 但正向解析回来的 A 记录里没有这个 IP（正反解析不一致）-5。<br>
 所有分数都是查的那一刻的快照，黑名单会随时间变化，隔几周要重查，历史记录里有日期。</p>
 </footer>
 </div>
@@ -173,9 +173,19 @@ async function checkGeo(ip){
 async function checkPtr(ip){
   try{
     const d = await doh(revIp(ip)+".in-addr.arpa", "PTR");
-    if(d && d.Answer && d.Answer.length){ return {ptr:d.Answer[0].data, ok:true}; }
-    return {ptr:"", ok:false, note:"无 PTR 记录"};
-  }catch(e){ return {ptr:"", ok:false, note:"PTR 查询失败"}; }
+    if(d && d.Answer && d.Answer.length){
+      const host = d.Answer[0].data.replace(/\.$/, "");
+      // FCrDNS: PTR 主机名正向解析回来的 A 记录里必须包含这个 IP
+      let fcrdns = null;
+      try{
+        const a = await doh(host, "A");
+        if(a && (a.Status===0 || a.Status===3) && (!a.Answer || !a.Answer.length)){ fcrdns = false; }
+        else if(a && a.Answer && a.Answer.length){ fcrdns = a.Answer.some(x=>x.data===ip); }
+      }catch(e){}
+      return {ptr:d.Answer[0].data, ok:true, fcrdns};
+    }
+    return {ptr:"", ok:false, fcrdns:null, note:"无 PTR 记录"};
+  }catch(e){ return {ptr:"", ok:false, fcrdns:null, note:"PTR 查询失败"}; }
 }
 
 // DNSBLs that work via public DoH (tested 2026-12-07):
@@ -227,15 +237,19 @@ function buildSuggestions(r){
     out.push("黑名单：本次能直查的 SpamCop / Barracuda / DroneBL / SORBS 都没上榜。Spamhaus 需去官网复核，确认没上榜后再用于发邮件。");
   }
   if(r.hosting){
-    out.push("用途：这是机房 IP（"+esc(r.geo.org||r.geo.isp||"")+"）。做节点、跑服务器没问题；但别用它注册 Oracle、登录 ChatGPT / Muse / Gemini 这类 AI 账号，容易触发风控，注册和登录走家里宽带或直连节点。");
+    out.push("机房扣分：这是机房 IP（"+esc(r.geo.org||r.geo.isp||"")+"），本站分直接扣 30 分。AI、注册、流媒体这些平台本来就会把机房 IP 另眼相看，分数是按“能不能注册、登录”打的，不只是“有没有上邮件黑名单”。校准参考：IPure 给同样是机房的 8.8.8.8 只打 68 分，干净机房 IP 也就 65-70 分这个区间。做节点、跑服务器没问题；但别用它注册 Oracle、登录 ChatGPT / Muse / Gemini 这类 AI 账号，容易触发风控，注册和登录走家里宽带或直连节点。");
   } else {
     out.push("用途：按归属看不像典型机房 IP，注册、登录类用途相对友好，但最终还是以各平台当时的风控为准，分数只供参考。");
   }
   if(!r.ptr.ok){
     out.push("反向解析：没有 PTR 记录。做邮件服务器的话建议在云厂商后台给 IP 配一个和发件域名一致的 PTR；只做节点可以不管。");
+  } else if(r.ptr.fcrdns===false){
+    out.push("反向解析：有 PTR（"+esc(r.ptr.ptr)+"），但正向解析回来的 A 记录里没有这个 IP，正反不一致。只做节点可以不管；做邮件服务器的话要把这个主机名的 A 记录指回这个 IP。");
   }
   if(r.score>=90 && !listed.length){
     out.push("结论：当前看是干净的。隔几周重查一次留档，分数变了历史记录里能看到。");
+  } else if(r.hosting && !listed.length){
+    out.push("结论：黑名单是干净的，但它是机房 IP，分数天花板就是 65-70 分。做节点、跑服务放心用；注册、登录 AI 这类用途别指望它。");
   } else if(r.score>=60){
     out.push("结论：有轻微污点，先按上面那条处理，处理完过几天重查，看分数有没有回升。");
   } else {
@@ -244,10 +258,11 @@ function buildSuggestions(r){
   return out;
 }
 
-function verdict(score, listedCount){
+function verdict(score, listedCount, hosting){
   if(listedCount>0 && score<60) return {t:"较脏", c:"bad"};
   if(listedCount>0) return {t:"有污点", c:"warn"};
   if(score>=90) return {t:"干净", c:"good"};
+  if(hosting) return {t:"机房干净", c:"warn"};
   if(score>=80) return {t:"基本干净", c:"good"};
   if(score>=60) return {t:"轻微污点", c:"warn"};
   return {t:"较脏", c:"bad"};
@@ -307,18 +322,20 @@ async function checkOne(ip){
   const sh = await checkSpamhaus(ip);
   const ipure = await checkIpure(ip);
   const cleanip = await checkCleanip(ip);
+  const hosting = isHosting(geo) || (ipure.ok && (ipure.usageType==="hosting" || ipure.usageType==="datacenter"));
   let score = 100;
   dnsbls.forEach(x=>{ if(x.listed){ const w = DNSBLS.find(b=>b.name===x.name); score -= (w?w.weight:15); } });
   if(sh.listed) score -= 40;
+  if(hosting) score -= 30;
   if(!ptr.ok && !ptr.note.includes("失败")) score -= 5;
+  if(ptr.ok && ptr.fcrdns===false) score -= 5;
   if(score<0) score=0;
-  const hosting = isHosting(geo) || (ipure.ok && (ipure.usageType==="hosting" || ipure.usageType==="datacenter"));
   const r = {ip, date:new Date().toISOString().slice(0,10), time:new Date().toLocaleString("zh-CN"), geo, ptr, dnsbls, spamhaus:sh, score, hosting, ipure, cleanip};
   r.suggestions = buildSuggestions(r);
   if(ipure.ok && ipure.purity!=null && Math.abs(ipure.purity - score) >= 20){
     r.suggestions.unshift("两个分数差得比较大（本站 "+score+" 分，IPure "+ipure.purity+" 分）：两家模型和数据源不一样，以更严的那个为准，别只看一个。IPure 的扣分原因在下面它的扣分项里。");
   }
-  r.verdict = verdict(score, dnsbls.filter(x=>x.listed).length + (sh.listed?1:0));
+  r.verdict = verdict(score, dnsbls.filter(x=>x.listed).length + (sh.listed?1:0), hosting);
   return r;
 }
 
@@ -333,12 +350,12 @@ function renderResults(list){
   let h = '<div class="card"><h2>体检结果（按纯净分从低到高排）</h2><div class="tablewrap"><table><tr><th>IP</th><th>纯净分</th><th>结论</th><th>国家 / ASN</th><th>机房?</th><th>SpamCop</th><th>Barracuda</th><th>DroneBL</th><th>SORBS</th><th>Spamhaus</th><th>PTR</th></tr>';
   sorted.forEach(r=>{
     const g = x => r.dnsbls.find(d=>d.name===x);
-    h += "<tr><td class='mono'>"+esc(r.ip)+"</td><td><b>"+r.score+"</b></td><td><span class='badge "+r.verdict.c+"'>"+r.verdict.t+"</span></td><td>"+esc(r.geo.country||"-")+"<br>"+esc(r.geo.asn||"")+" "+esc(r.geo.org||"")+"</td><td>"+(r.hosting?"是":"否")+"</td><td>"+badgeForListed(g("SpamCop"))+"</td><td>"+badgeForListed(g("Barracuda"))+"</td><td>"+badgeForListed(g("DroneBL"))+"</td><td>"+badgeForListed(g("SORBS"))+"</td><td>"+(r.spamhaus.unknown?'<span class="badge unknown">无法直查</span>':(r.spamhaus.listed?'<span class="badge bad">已上榜</span>':'<span class="badge good">未上榜</span>'))+"</td><td>"+(r.ptr.ok?esc(r.ptr.ptr):"无")+"</td></tr>";
+    h += "<tr><td class='mono'>"+esc(r.ip)+"</td><td><b>"+r.score+"</b></td><td><span class='badge "+r.verdict.c+"'>"+r.verdict.t+"</span></td><td>"+esc(r.geo.country||"-")+"<br>"+esc(r.geo.asn||"")+" "+esc(r.geo.org||"")+"</td><td>"+(r.hosting?"是":"否")+"</td><td>"+badgeForListed(g("SpamCop"))+"</td><td>"+badgeForListed(g("Barracuda"))+"</td><td>"+badgeForListed(g("DroneBL"))+"</td><td>"+badgeForListed(g("SORBS"))+"</td><td>"+(r.spamhaus.unknown?'<span class="badge unknown">无法直查</span>':(r.spamhaus.listed?'<span class="badge bad">已上榜</span>':'<span class="badge good">未上榜</span>'))+"</td><td>"+(r.ptr.ok?esc(r.ptr.ptr)+(r.ptr.fcrdns===false?"（正反不一致）":""):"无")+"</td></tr>";
   });
   h += "</table></div><p class='hint'>Spamhaus 一栏显示“无法直查”不是干净也不是上榜，是 Spamhaus 不让公共 DNS 代查，必须点下面直达链接去官网查。</p></div>";
   list.forEach(r=>{
     h += '<div class="card ipcard"><div class="top"><div><div class="ip">'+esc(r.ip)+'</div><div class="muted">'+esc(r.time)+' · 归属来源 '+esc(r.geo.src||"未知")+'</div></div><div style="text-align:right"><div class="score">'+r.score+'<small> / 100</small></div><span class="badge '+r.verdict.c+'">'+r.verdict.t+'</span></div></div>';
-    h += '<dl class="kv"><dt>国家 / 城市</dt><dd>'+esc((r.geo.country||"-")+" "+(r.geo.city||""))+'</dd><dt>ASN / 机构</dt><dd>'+esc((r.geo.asn||"")+" "+(r.geo.org||""))+'</dd><dt>ISP</dt><dd>'+esc(r.geo.isp||"-")+'</dd><dt>时区</dt><dd>'+esc(r.geo.tz||"-")+'</dd><dt>反向解析</dt><dd>'+(r.ptr.ok?esc(r.ptr.ptr):esc(r.ptr.note||"无"))+'</dd><dt>机房 IP</dt><dd>'+(r.hosting?"是":"否")+'</dd>';
+    h += '<dl class="kv"><dt>国家 / 城市</dt><dd>'+esc((r.geo.country||"-")+" "+(r.geo.city||""))+'</dd><dt>ASN / 机构</dt><dd>'+esc((r.geo.asn||"")+" "+(r.geo.org||""))+'</dd><dt>ISP</dt><dd>'+esc(r.geo.isp||"-")+'</dd><dt>时区</dt><dd>'+esc(r.geo.tz||"-")+'</dd><dt>反向解析</dt><dd>'+(r.ptr.ok?esc(r.ptr.ptr)+(r.ptr.fcrdns===false?"（正反不一致，-5）":(r.ptr.fcrdns===true?"（正反一致）":"")):esc(r.ptr.note||"无"))+'</dd><dt>机房 IP</dt><dd>'+(r.hosting?"是（-30）":"否")+'</dd>';
     h += '<dt>Spamhaus</dt><dd>'+esc(r.spamhaus.note)+'</dd>';
     r.dnsbls.forEach(x=>{ h += '<dt>'+esc(x.name)+'</dt><dd>'+esc(x.note)+'</dd>'; });
     if(r.geo.error) h += '<dt>提示</dt><dd class="err">'+esc(r.geo.error)+'</dd>';
