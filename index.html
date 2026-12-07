@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IP 纯净度体检 v1.0</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--text:#1a1d21;--muted:#667085;--line:#e4e7ec;--green:#067647;--green-bg:#dcfae6;--yellow:#b54708;--yellow-bg:#fef0c7;--red:#b42318;--red-bg:#fee4e2;--grey:#475467;--grey-bg:#f2f4f7;--blue:#175cd3;--blue-bg:#eff8ff}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+.wrap{max-width:920px;margin:0 auto;padding:16px 14px 48px}
+header h1{font-size:22px;margin:6px 0 4px}
+header p{margin:0;color:var(--muted);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+.card h2{font-size:16px;margin:0 0 10px}
+.card h3{font-size:15px;margin:14px 0 8px}
+label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+textarea{width:100%;min-height:84px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px;line-height:1.5;resize:vertical}
+textarea:focus{outline:2px solid var(--blue);outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button{border:1px solid var(--line);background:#fff;color:var(--text);border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+button:disabled{opacity:.55;cursor:wait}
+button.small{padding:5px 10px;font-size:13px}
+.hint{font-size:13px;color:var(--muted);margin-top:10px}
+.badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600}
+.badge.good{background:var(--green-bg);color:var(--green)}
+.badge.warn{background:var(--yellow-bg);color:var(--yellow)}
+.badge.bad{background:var(--red-bg);color:var(--red)}
+.badge.unknown{background:var(--grey-bg);color:var(--grey)}
+.score{font-size:34px;font-weight:800;line-height:1}
+.score small{font-size:14px;color:var(--muted);font-weight:400}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;white-space:nowrap}
+.tablewrap{overflow-x:auto}
+.ipcard{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
+.ipcard .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.ipcard .ip{font-size:18px;font-weight:700;font-family:ui-monospace,Menlo,monospace}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;font-size:14px;margin-top:10px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;word-break:break-all}
+ul.tight{margin:6px 0 0;padding-left:18px;font-size:14px}
+ul.tight li{margin:3px 0}
+.links a{display:inline-block;margin:4px 6px 4px 0;font-size:13px;color:var(--blue);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:5px 10px;background:#fff}
+.mono{font-family:ui-monospace,Menlo,monospace}
+.muted{color:var(--muted);font-size:13px}
+.err{color:var(--red);font-size:13px}
+input[type=text]{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;margin-top:4px}
+.grid2{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:640px){.grid2{grid-template-columns:1fr 1fr}}
+footer{color:var(--muted);font-size:12px;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>IP 纯净度体检</h1>
+<p>v1.0 免 Key 版 · 一次查多个 IP，横向对比，自动留档，给出能用来干什么的建议。不用再一个个平台去查、查完还记不住。</p>
+</header>
+
+<div class="card">
+<h2>1. 输入 IP</h2>
+<label for="ips">每行一个 IPv4 地址，最多 10 个。v1 只做 IPv4，IPv6 只显示归属，不查黑名单。</label>
+<textarea id="ips" placeholder="例如：&#10;113.20.0.50&#10;107.174.123.59&#10;170.9.26.154"></textarea>
+<div class="row">
+<button class="primary" id="btnCheck">开始体检</button>
+<button id="btnMyIp">填入本机 IP</button>
+<button id="btnClear">清空</button>
+</div>
+<div class="row">
+<span class="muted">快捷填入：</span>
+<button class="small" data-ip="113.20.0.50">CC 113.20.0.50</button>
+<button class="small" data-ip="107.174.123.59">DD 107.174.123.59</button>
+<button class="small" data-ip="170.9.26.154">Oracle 170.9.26.154</button>
+<button class="small" data-ip="8.8.8.8">示例 8.8.8.8</button>
+</div>
+<p class="hint" id="status">就绪。v1 全部在你的浏览器里直接查，不经过任何中转服务器，你的 IP 列表不会上传到我这里。</p>
+</div>
+
+<div id="results"></div>
+
+<div class="card">
+<h2>2. 历史记录（只存在本机浏览器）</h2>
+<p class="muted">每次体检完自动保存：IP、日期、纯净分、各平台结果。下次再查同一个 IP，会显示和上次比变干净了还是变脏了。换浏览器、清缓存会丢，重要结果建议导出 CSV。</p>
+<div class="row">
+<button class="small" id="btnExport">导出 CSV</button>
+<button class="small" id="btnClearHist">清空历史</button>
+</div>
+<div id="history"></div>
+</div>
+
+<div class="card">
+<h2>3. 需要 Key 的权威平台（v1 预留，v2 接入）</h2>
+<p class="muted">IPure 和 CleanIP 是 v1.1 重点接的两个聚合平台：IPure 已收录的 IP 不用 Key 就能直调出纯净分、场景分和 8 个黑名单；没收录的 IP 填了 IPure Key 才能直调，不填就点它的报告页过一次验证，下次就收录了。CleanIP 必须有 Key 才能调，没有 Key 就只能去它官网查。AbuseIPDB、IPQualityScore、VirusTotal 浏览器直调会被跨域挡住，v1 先不硬调，v2 走后端代理再接。</p>
+<div class="grid2">
+<div><label>IPure Key（可选，没收录的 IP 靠它直调，ipure.dev 申请）</label><input type="text" id="keyIpure" placeholder="不填也能查已收录的 IP" autocomplete="off"></div>
+<div><label>CleanIP Key（必填才调，api.cleanip.io，cip_ 开头）</label><input type="text" id="keyCleanip" placeholder="不填则不调用，只显示官网链接" autocomplete="off"></div>
+<div><label>AbuseIPDB Key（免费 1000 次/天，v2 用）</label><input type="text" id="keyAbuse" placeholder="v1 暂不调用，v2 用" autocomplete="off"></div>
+<div><label>IPQualityScore Key（免费额度按月，v2 用）</label><input type="text" id="keyIqs" placeholder="v1 暂不调用，v2 用" autocomplete="off"></div>
+<div><label>VirusTotal Key（免费 500 次/天，v2 用）</label><input type="text" id="keyVt" placeholder="v1 暂不调用，v2 用" autocomplete="off"></div>
+<div><label>Scamalytics Key（可选，v2 用）</label><input type="text" id="keyScam" placeholder="v1 暂不调用，v2 用" autocomplete="off"></div>
+</div>
+<div class="row"><button class="small" id="btnSaveKeys">保存 Key 到本机</button><span class="muted" id="keySaved"></span></div>
+<p class="hint">注册入口：abuseipdb.com / ipqualityscore.com / virustotal.com / scamalytics.com，免费账号即可。不要把 Key 发给任何人，也不要贴到公开查 IP 的网站上。</p>
+</div>
+
+<div class="card">
+<h2>4. 一键直达各平台（v1 手动复核用）</h2>
+<p class="muted">下面是给上面输入框里第一个 IP 准备的直达链接，点开就是该 IP 在该平台的页面，不用再手输 IP。AbuseIPDB / VirusTotal / Talos 这些在 v1 里就是靠这个复核的。</p>
+<div class="links" id="quickLinks"></div>
+</div>
+
+<footer>
+<p>v1 能自动查的（免 Key、浏览器直调已实测可用）：归属与 ASN（ipwho.is / ipapi.is / ipinfo.io）、反向解析 PTR、SpamCop / SORBS / Barracuda / DroneBL 黑名单（经 Cloudflare DNS-over-HTTPS 查）。<br>
+Spamhaus ZEN 有个坑：它会拒绝公共 DNS 解析器的查询，经 Cloudflare / Google DNS 查一律返回 127.255.255.254，不是真上榜。所以 v1 里 Spamhaus 只标“无法直查”，不谎报干净，也不谎报上榜，点直达链接去官网查为准。<br>
+分数口径：100 分起扣，SpamCop 上榜 -25，Barracuda -20，DroneBL -20，SORBS -15，Spamhaus 上榜 -40（v1 查不到故不扣），无 PTR 记录 -5。机房 IP 本身不扣分，但用途建议里会单独说明：机房 IP 不适合注册 Oracle / 登录 AI 账号，适合做节点和服务器。<br>
+所有分数都是查的那一刻的快照，黑名单会随时间变化，隔几周要重查，历史记录里有日期。</p>
+</footer>
+</div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const DOH = "https://cloudflare-dns.com/dns-query?name=";
+const HIST_KEY = "ipcheck_history_v1";
+const KEYS_KEY = "ipcheck_keys_v1";
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function revIp(ip){ return ip.split(".").reverse().join("."); }
+async function fetchJson(url, ms){
+  const c = new AbortController();
+  const t = setTimeout(()=>c.abort(), ms||8000);
+  try{
+    const r = await fetch(url, {signal:c.signal, headers:{"Accept":"application/dns-json, application/json"}});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function doh(name, type){
+  const u = DOH + encodeURIComponent(name) + "&type=" + (type||"A");
+  return fetchJson(u, 8000);
+}
+function loadHist(){ try{ return JSON.parse(localStorage.getItem(HIST_KEY)||"[]"); }catch(e){ return []; } }
+function saveHist(list){ try{ localStorage.setItem(HIST_KEY, JSON.stringify(list.slice(0,200))); }catch(e){} }
+</script>
+
+<script>
+"use strict";
+// --- geo: ipwho.is first, then ipapi.is, then ipinfo.io ---
+async function checkGeo(ip){
+  try{
+    const d = await fetchJson("https://ipwho.is/"+ip, 8000);
+    if(d && d.success){
+      return {country:(d.country||"")+" "+(d.country_code||""), city:(d.city||"")+" "+(d.region||""), org:((d.connection&&d.connection.org)||d.isp||""), isp:((d.connection&&d.connection.isp)||""), asn:((d.connection&&d.connection.asn)!=null?("AS"+d.connection.asn):""), tz:((d.timezone&&d.timezone.id)||""), src:"ipwho.is"};
+    }
+  }catch(e){}
+  try{
+    const d = await fetchJson("https://api.ipapi.is/?q="+ip, 8000);
+    if(d && d.ip){
+      return {country:(d.country||""), city:(d.city||"")+" "+(d.region||""), org:(d.company||""), isp:"", asn:(d.asn||""), tz:(d.timezone||""), src:"ipapi.is"};
+    }
+  }catch(e){}
+  try{
+    const d = await fetchJson("https://ipinfo.io/"+ip+"/json", 8000);
+    if(d && d.ip){
+      return {country:(d.country||""), city:(d.city||"")+" "+(d.region||""), org:(d.org||""), isp:"", asn:"", tz:(d.timezone||""), src:"ipinfo.io"};
+    }
+  }catch(e){}
+  return {country:"", city:"", org:"", isp:"", asn:"", tz:"", src:"", error:"归属查询失败（网络或接口限速），可稍后重查"};
+}
+
+async function checkPtr(ip){
+  try{
+    const d = await doh(revIp(ip)+".in-addr.arpa", "PTR");
+    if(d && d.Answer && d.Answer.length){ return {ptr:d.Answer[0].data, ok:true}; }
+    return {ptr:"", ok:false, note:"无 PTR 记录"};
+  }catch(e){ return {ptr:"", ok:false, note:"PTR 查询失败"}; }
+}
+
+// DNSBLs that work via public DoH (tested 2026-12-07):
+// SpamCop, SORBS, Barracuda, DroneBL return NXDOMAIN when clean, 127.0.0.2 when listed.
+// Spamhaus ZEN via public resolver always returns 127.255.255.254 (its public-resolver sentinel), so it is NOT a real listing.
+const DNSBLS = [
+  {id:"spamcop", name:"SpamCop", zone:"bl.spamcop.net", weight:25},
+  {id:"barracuda", name:"Barracuda", zone:"b.barracudacentral.org", weight:20},
+  {id:"dronebl", name:"DroneBL", zone:"dnsbl.dronebl.org", weight:20},
+  {id:"sorbs", name:"SORBS", zone:"dnsbl.sorbs.net", weight:15}
+];
+async function checkDnsbl(ip, bl){
+  try{
+    const d = await doh(revIp(ip)+"."+bl.zone, "A");
+    if(d && d.Status===0 && d.Answer && d.Answer.length){
+      return {listed:true, code:(d.Answer[0].data||""), note:"已上榜 "+(d.Answer[0].data||"")};
+    }
+    if(d && d.Status===3){ return {listed:false, code:"", note:"未上榜"}; }
+    return {listed:false, code:"", note:"未上榜"};
+  }catch(e){ return {listed:false, code:"", note:"查询失败", error:true}; }
+}
+async function checkSpamhaus(ip){
+  try{
+    const d = await doh(revIp(ip)+".zen.spamhaus.org", "A");
+    if(d && d.Answer && d.Answer.length){
+      const code = d.Answer[0].data||"";
+      if(code==="127.255.255.254"){
+        return {listed:false, unknown:true, note:"无法直查：Spamhaus 拒绝公共 DNS 查询（返回 127.255.255.254），请点下方直达链接去官网查"};
+      }
+      const map = {"127.0.0.2":"SBL 垃圾邮件","127.0.0.3":"SBL CSS","127.0.0.4":"XBL 受控主机","127.0.0.10":"PBL 动态池","127.0.0.11":"PBL 动态池"};
+      return {listed:true, unknown:false, note:"已上榜 "+(map[code]||code)};
+    }
+    return {listed:false, unknown:false, note:"未上榜"};
+  }catch(e){ return {listed:false, unknown:true, note:"查询失败，请点直达链接去官网查"}; }
+}
+
+const HOST_WORDS = ["oracle","amazon","google","microsoft","azure","alibaba","tencent","huawei","hostpapa","multacom","colocrossing","vultr","linode","digitalocean","hetzner","ovh","cloud","hosting","datacenter","data center","vps","dedicated"];
+function isHosting(geo){
+  const s = ((geo.org||"")+" "+(geo.isp||"")).toLowerCase();
+  return HOST_WORDS.some(w => s.includes(w));
+}
+
+function buildSuggestions(r){
+  const out = [];
+  const listed = r.dnsbls.filter(x=>x.listed).map(x=>x.name);
+  if(listed.length){
+    out.push("黑名单：已上 "+listed.join("、")+"。别用它发邮件，也别用它注册对 IP 敏感的账号；先确认是不是你自己的使用行为导致的，再考虑等它自然掉榜或去各家官网申诉解封。");
+  } else {
+    out.push("黑名单：本次能直查的 SpamCop / Barracuda / DroneBL / SORBS 都没上榜。Spamhaus 需去官网复核，确认没上榜后再用于发邮件。");
+  }
+  if(r.hosting){
+    out.push("用途：这是机房 IP（"+esc(r.geo.org||r.geo.isp||"")+"）。做节点、跑服务器没问题；但别用它注册 Oracle、登录 ChatGPT / Muse / Gemini 这类 AI 账号，容易触发风控，注册和登录走家里宽带或直连节点。");
+  } else {
+    out.push("用途：按归属看不像典型机房 IP，注册、登录类用途相对友好，但最终还是以各平台当时的风控为准，分数只供参考。");
+  }
+  if(!r.ptr.ok){
+    out.push("反向解析：没有 PTR 记录。做邮件服务器的话建议在云厂商后台给 IP 配一个和发件域名一致的 PTR；只做节点可以不管。");
+  }
+  if(r.score>=90 && !listed.length){
+    out.push("结论：当前看是干净的。隔几周重查一次留档，分数变了历史记录里能看到。");
+  } else if(r.score>=60){
+    out.push("结论：有轻微污点，先按上面那条处理，处理完过几天重查，看分数有没有回升。");
+  } else {
+    out.push("结论：比较脏，重要用途（注册、支付、发邮件）先别用它，换个 IP 再测。");
+  }
+  return out;
+}
+
+function verdict(score, listedCount){
+  if(listedCount>0 && score<60) return {t:"较脏", c:"bad"};
+  if(listedCount>0) return {t:"有污点", c:"warn"};
+  if(score>=90) return {t:"干净", c:"good"};
+  if(score>=80) return {t:"基本干净", c:"good"};
+  if(score>=60) return {t:"轻微污点", c:"warn"};
+  return {t:"较脏", c:"bad"};
+}
+
+// IPure (ipure.dev): stored reports are anonymous and CORS-open.
+// Unstored IPs return {error, code:"invalid_api_key"} unless an API key is sent.
+// It gives a second purity score plus per-scenario scores and 8 blocklists.
+async function checkIpure(ip){
+  const key = (localStorage.getItem(KEYS_KEY+"_ipure")||"").trim();
+  try{
+    const headers = {"Accept":"application/json"};
+    if(key) headers["X-API-Key"] = key;
+    const c = new AbortController();
+    const t = setTimeout(()=>c.abort(), 9000);
+    let r;
+    try{ r = await fetch("https://ipure.dev/api/lookup?ip="+encodeURIComponent(ip), {signal:c.signal, headers}); }
+    finally{ clearTimeout(t); }
+    const d = await r.json().catch(()=>null);
+    if(!d) return {ok:false, stored:false, note:"IPure 查询失败"};
+    if(d.error){
+      return {ok:false, stored:false, note:"IPure 未收录此 IP：点开它的报告页过一次验证，下次就能自动查；或在下面填 IPure Key 直调", reportUrl:d.reportUrl||("https://ipure.dev/ip/"+ip)};
+    }
+    const rk = d.risk||{};
+    const factors = (rk.factors||[]).filter(f=>f.points!==0).map(f=>f.label+" "+(f.points>0?"+":"")+f.points+"分"+(f.detail?"（"+f.detail+"）":""));
+    const SCN = {ai:"AI 应用", social:"社媒注册", streaming:"流媒体", gaming:"游戏", ecommerce:"跨境电商", email:"邮件发送", payment:"支付", crypto:"加密货币", ads:"广告投放"};
+    const scenarios = (d.scenarios||[]).map(s=>({id:s.id, name:(SCN[s.id]||s.label||s.id), score:s.score, level:(s.levelLabel||s.level||"")}));
+    const bls = (d.blocklists||[]).map(b=>({label:b.label, listed:!!b.listed}));
+    return {ok:true, stored:true, purity:(rk.purity!=null?rk.purity:null), label:(rk.label||""), verdict:(rk.verdict||""), factors, scenarios, blocklists:bls,
+      flags:d.flags||{}, usageType:(d.usageType||""), nativeType:(d.nativeType||""), vpnOperator:((d.vpnOperator&&d.vpnOperator.name)||""),
+      abuse:d.abuse||[], reportUrl:(d.reportUrl||("https://ipure.dev/ip/"+ip)), note:"IPure 已收录"};
+  }catch(e){ return {ok:false, stored:false, note:"IPure 查询失败（网络或限速）", reportUrl:"https://ipure.dev/ip/"+ip}; }
+}
+// CleanIP (api.cleanip.io): needs X-API-Key, no anonymous access. Try only when a key is saved.
+async function checkCleanip(ip){
+  const key = (localStorage.getItem(KEYS_KEY+"_cleanip")||"").trim();
+  if(!key) return {ok:false, skipped:true, note:"未填 CleanIP Key，未调用"};
+  try{
+    const c = new AbortController();
+    const t = setTimeout(()=>c.abort(), 9000);
+    let r;
+    try{ r = await fetch("https://api.cleanip.io/api/v2/"+encodeURIComponent(ip)+"?lang=zh", {signal:c.signal, headers:{"Accept":"application/json","X-API-Key":key}}); }
+    finally{ clearTimeout(t); }
+    const d = await r.json().catch(()=>null);
+    if(!d || d.ok===false) return {ok:false, skipped:false, note:"CleanIP 调用失败："+((d&&d.error)||("HTTP "+r.status))+"，请检查 Key 或去官网查"};
+    const sc = d.score||{};
+    return {ok:true, skipped:false, purity:(sc.value!=null?sc.value:null), grade:(sc.grade||""), usage:((d.ip_type&&d.ip_type.usage_label)||""), origin:((d.ip_type&&d.ip_type.origin_label)||""),
+      risk:d.risk||{}, scenarios:(d.scenarios||[]).map(s=>({name:(s.name||s.key), status:(s.status_label||s.status)})), note:"CleanIP 已返回"};
+  }catch(e){ return {ok:false, skipped:false, note:"CleanIP 调用失败（可能被跨域挡住），请去官网查或等 v2 代理"}; }
+}
+
+async function checkOne(ip){
+  const geo = await checkGeo(ip);
+  const ptr = await checkPtr(ip);
+  const dnsbls = [];
+  for(const bl of DNSBLS){ dnsbls.push(Object.assign({name:bl.name}, await checkDnsbl(ip, bl))); }
+  const sh = await checkSpamhaus(ip);
+  const ipure = await checkIpure(ip);
+  const cleanip = await checkCleanip(ip);
+  let score = 100;
+  dnsbls.forEach(x=>{ if(x.listed){ const w = DNSBLS.find(b=>b.name===x.name); score -= (w?w.weight:15); } });
+  if(sh.listed) score -= 40;
+  if(!ptr.ok && !ptr.note.includes("失败")) score -= 5;
+  if(score<0) score=0;
+  const hosting = isHosting(geo) || (ipure.ok && (ipure.usageType==="hosting" || ipure.usageType==="datacenter"));
+  const r = {ip, date:new Date().toISOString().slice(0,10), time:new Date().toLocaleString("zh-CN"), geo, ptr, dnsbls, spamhaus:sh, score, hosting, ipure, cleanip};
+  r.suggestions = buildSuggestions(r);
+  if(ipure.ok && ipure.purity!=null && Math.abs(ipure.purity - score) >= 20){
+    r.suggestions.unshift("两个分数差得比较大（本站 "+score+" 分，IPure "+ipure.purity+" 分）：两家模型和数据源不一样，以更严的那个为准，别只看一个。IPure 的扣分原因在下面它的扣分项里。");
+  }
+  r.verdict = verdict(score, dnsbls.filter(x=>x.listed).length + (sh.listed?1:0));
+  return r;
+}
+
+function badgeForListed(x){
+  if(x.error) return '<span class="badge unknown">查询失败</span>';
+  return x.listed ? '<span class="badge bad">已上榜</span>' : '<span class="badge good">未上榜</span>';
+}
+function renderResults(list){
+  const box = $("#results");
+  if(!list.length){ box.innerHTML=""; return; }
+  const sorted = list.slice().sort((a,b)=>a.score-b.score);
+  let h = '<div class="card"><h2>体检结果（按纯净分从低到高排）</h2><div class="tablewrap"><table><tr><th>IP</th><th>纯净分</th><th>结论</th><th>国家 / ASN</th><th>机房?</th><th>SpamCop</th><th>Barracuda</th><th>DroneBL</th><th>SORBS</th><th>Spamhaus</th><th>PTR</th></tr>';
+  sorted.forEach(r=>{
+    const g = x => r.dnsbls.find(d=>d.name===x);
+    h += "<tr><td class='mono'>"+esc(r.ip)+"</td><td><b>"+r.score+"</b></td><td><span class='badge "+r.verdict.c+"'>"+r.verdict.t+"</span></td><td>"+esc(r.geo.country||"-")+"<br>"+esc(r.geo.asn||"")+" "+esc(r.geo.org||"")+"</td><td>"+(r.hosting?"是":"否")+"</td><td>"+badgeForListed(g("SpamCop"))+"</td><td>"+badgeForListed(g("Barracuda"))+"</td><td>"+badgeForListed(g("DroneBL"))+"</td><td>"+badgeForListed(g("SORBS"))+"</td><td>"+(r.spamhaus.unknown?'<span class="badge unknown">无法直查</span>':(r.spamhaus.listed?'<span class="badge bad">已上榜</span>':'<span class="badge good">未上榜</span>'))+"</td><td>"+(r.ptr.ok?esc(r.ptr.ptr):"无")+"</td></tr>";
+  });
+  h += "</table></div><p class='hint'>Spamhaus 一栏显示“无法直查”不是干净也不是上榜，是 Spamhaus 不让公共 DNS 代查，必须点下面直达链接去官网查。</p></div>";
+  list.forEach(r=>{
+    h += '<div class="card ipcard"><div class="top"><div><div class="ip">'+esc(r.ip)+'</div><div class="muted">'+esc(r.time)+' · 归属来源 '+esc(r.geo.src||"未知")+'</div></div><div style="text-align:right"><div class="score">'+r.score+'<small> / 100</small></div><span class="badge '+r.verdict.c+'">'+r.verdict.t+'</span></div></div>';
+    h += '<dl class="kv"><dt>国家 / 城市</dt><dd>'+esc((r.geo.country||"-")+" "+(r.geo.city||""))+'</dd><dt>ASN / 机构</dt><dd>'+esc((r.geo.asn||"")+" "+(r.geo.org||""))+'</dd><dt>ISP</dt><dd>'+esc(r.geo.isp||"-")+'</dd><dt>时区</dt><dd>'+esc(r.geo.tz||"-")+'</dd><dt>反向解析</dt><dd>'+(r.ptr.ok?esc(r.ptr.ptr):esc(r.ptr.note||"无"))+'</dd><dt>机房 IP</dt><dd>'+(r.hosting?"是":"否")+'</dd>';
+    h += '<dt>Spamhaus</dt><dd>'+esc(r.spamhaus.note)+'</dd>';
+    r.dnsbls.forEach(x=>{ h += '<dt>'+esc(x.name)+'</dt><dd>'+esc(x.note)+'</dd>'; });
+    if(r.geo.error) h += '<dt>提示</dt><dd class="err">'+esc(r.geo.error)+'</dd>';
+    h += '</dl><h3>IPure（ipure.dev，第二家打分）</h3>';
+    if(r.ipure && r.ipure.ok){
+      h += '<p style="font-size:14px;margin:4px 0">纯净分 <b>'+r.ipure.purity+'</b> / 100 · '+esc(r.ipure.label||"")+' · 用途 ' + esc(r.ipure.usageType||"") + ' / ' + esc(r.ipure.nativeType||"") + (r.ipure.vpnOperator?(' · VPN 运营商 '+esc(r.ipure.vpnOperator)):"") + '</p>';
+      if(r.ipure.verdict) h += '<p class="muted">'+esc(r.ipure.verdict)+'</p>';
+      if(r.ipure.factors && r.ipure.factors.length) h += '<ul class="tight">'+r.ipure.factors.map(f=>"<li>扣分："+esc(f)+"</li>").join("")+'</ul>';
+      if(r.ipure.blocklists && r.ipure.blocklists.length){
+        const lb = r.ipure.blocklists.filter(b=>b.listed).map(b=>b.label);
+        h += '<p style="font-size:14px;margin:6px 0">IPure 查的 8 个黑名单：'+(lb.length?('已上榜 '+esc(lb.join("、"))):'全部未上榜')+'</p>';
+      }
+      if(r.ipure.scenarios && r.ipure.scenarios.length) h += '<p style="font-size:14px;margin:6px 0">场景分：'+r.ipure.scenarios.map(s=>esc(s.name)+" "+(s.score==null?esc(s.level||"不适用"):s.score+"分"+(s.level?("（"+esc(s.level)+"）"):""))).join(" · ")+'</p>';
+    } else {
+      h += '<p style="font-size:14px;margin:4px 0">'+esc((r.ipure&&r.ipure.note)||"IPure 未返回")+' <a href="'+esc((r.ipure&&r.ipure.reportUrl)||("https://ipure.dev/ip/"+r.ip))+'" target="_blank" rel="noopener">打开 IPure 报告页</a></p>';
+    }
+    h += '<h3>CleanIP（cleanip.io，需 Key）</h3>';
+    if(r.cleanip && r.cleanip.ok){
+      h += '<p style="font-size:14px;margin:4px 0">纯净分 <b>'+r.cleanip.purity+'</b> / 100 · 等级 '+esc(r.cleanip.grade||"")+' · 用途 '+esc(r.cleanip.usage||"")+' / '+esc(r.cleanip.origin||"")+'</p>';
+      if(r.cleanip.scenarios && r.cleanip.scenarios.length) h += '<p style="font-size:14px;margin:6px 0">场景：'+r.cleanip.scenarios.map(s=>esc(s.name)+" "+esc(s.status)).join(" · ")+'</p>';
+    } else {
+      h += '<p style="font-size:14px;margin:4px 0">'+esc((r.cleanip&&r.cleanip.note)||"未调用")+'</p>';
+    }
+    h += '<dl class="kv">';
+    h += '</dl><h3>建议</h3><ul class="tight">'+r.suggestions.map(s=>"<li>"+s+"</li>").join("")+'</ul>';
+    h += '<h3>去各平台复核</h3><div class="links">'+quickLinksHtml(r.ip)+'</div></div>';
+  });
+  box.innerHTML = h;
+}
+
+function quickLinksHtml(ip){
+  const e = encodeURIComponent(ip);
+  const items = [
+    ["IPure 报告","https://ipure.dev/ip/"+e],
+    ["CleanIP 官网","https://cleanip.io/"],
+    ["AbuseIPDB","https://www.abuseipdb.com/check/"+e],
+    ["VirusTotal","https://www.virustotal.com/gui/ip-address/"+e],
+    ["IPQualityScore","https://www.ipqualityscore.com/free-ip-lookup-proxy-vpn-test/lookup/"+e],
+    ["Scamalytics","https://scamalytics.com/ip/"+e],
+    ["Talos","https://talosintelligence.com/reputation_center/lookup?search="+e],
+    ["MXToolbox 黑名单","https://mxtoolbox.com/SuperTool.aspx?action=blacklist%3a"+e],
+    ["multirbl","https://multirbl.valli.org/lookup/"+e+".html"],
+    ["ipinfo","https://ipinfo.io/"+e],
+    ["BGP HE","https://bgp.he.net/ip/"+e],
+    ["ping0（粘贴 IP 查风险分）","https://ping0.cc/"],
+    ["ip-api（机房/代理标记）","https://ip-api.com/"],
+    ["ping.pe 多节点 ping/mtr","https://ping.pe/"],
+    ["itdog 多节点 ping","https://itdog.cn/"]
+  ];
+  return items.map(x=>'<a href="'+x[1]+'" target="_blank" rel="noopener">'+x[0]+'</a>').join("");
+}
+function renderQuickLinks(){
+  const first = $("#ips").value.split(/\s+/).map(s=>s.trim()).find(s=>IPV4.test(s)) || "8.8.8.8";
+  $("#quickLinks").innerHTML = quickLinksHtml(first);
+}
+function renderHistory(){
+  const list = loadHist();
+  const box = $("#history");
+  if(!list.length){ box.innerHTML = '<p class="muted">还没有记录，查一次就会留下来。</p>'; return; }
+  let h = '<div class="tablewrap"><table><tr><th>日期</th><th>IP</th><th>纯净分</th><th>结论</th><th>和上次比</th></tr>';
+  // 先按时间正序算出每条相对上一次的变化（分数涨了 = 变干净，跌了 = 变脏），再倒序展示
+  const deltaOf = {};
+  const prevByIp = {};
+  list.forEach((row, i)=>{
+    const prev = prevByIp[row.ip];
+    if(prev==null){ deltaOf[i] = "-"; }
+    else if(row.score>prev){ deltaOf[i] = "变干净了（"+prev+" → "+row.score+"）"; }
+    else if(row.score<prev){ deltaOf[i] = "变脏了（"+prev+" → "+row.score+"）"; }
+    else { deltaOf[i] = "没变"; }
+    prevByIp[row.ip]=row.score;
+  });
+  list.map((row, i)=>({row, delta:deltaOf[i]})).reverse().forEach(({row, delta})=>{
+    h += "<tr><td>"+esc(row.date||"")+"</td><td class='mono'>"+esc(row.ip)+"</td><td>"+row.score+"</td><td>"+esc(row.verdict||"")+"</td><td>"+esc(delta)+"</td></tr>";
+  });
+  h += "</table></div>";
+  box.innerHTML = h;
+}
+function saveToHistory(list){
+  const hist = loadHist();
+  list.forEach(r=>{ hist.push({ip:r.ip, date:r.date, time:r.time, score:r.score, verdict:r.verdict.t}); });
+  saveHist(hist);
+  renderHistory();
+}
+</script>
+
+<script>
+"use strict";
+// --- wiring ---
+function getKeys(){
+  const g = id => (localStorage.getItem(KEYS_KEY+"_"+id)||"");
+  return {ipure:g("ipure"), cleanip:g("cleanip"), abuse:g("abuse"), iqs:g("iqs"), vt:g("vt"), scam:g("scam")};
+}
+function loadKeysIntoForm(){
+  const k = getKeys();
+  const set = (id,v)=>{ const el=document.getElementById(id); if(el) el.value=v; };
+  set("keyIpure",k.ipure); set("keyCleanip",k.cleanip); set("keyAbuse",k.abuse); set("keyIqs",k.iqs); set("keyVt",k.vt); set("keyScam",k.scam);
+}
+function parseIps(){
+  const raw = $("#ips").value.split(/[\s,;]+/).map(s=>s.trim()).filter(Boolean);
+  const uniq = Array.from(new Set(raw));
+  const ok = uniq.filter(s=>IPV4.test(s));
+  const bad = uniq.filter(s=>!IPV4.test(s));
+  return {ok:ok.slice(0,10), bad, truncated:uniq.length>10};
+}
+async function runCheck(){
+  const p = parseIps();
+  if(!p.ok.length){ $("#status").textContent = "先输入至少一个正确的 IPv4 地址。"+(p.bad.length?("这些识别不了："+p.bad.join("、")):""); return; }
+  if(p.bad.length) $("#status").textContent = "这些跳过（格式不对）："+p.bad.join("、");
+  const btn = $("#btnCheck");
+  btn.disabled = true;
+  $("#status").textContent = "正在查 "+p.ok.length+" 个 IP…每个 IP 要调归属、PTR、4 个黑名单、Spamhaus、IPure，慢的那个要等几秒。";
+  try{
+    const list = [];
+    for(const ip of p.ok){
+      $("#status").textContent = "正在查 "+ip+"（"+(list.length+1)+"/"+p.ok.length+"）…";
+      try{ list.push(await checkOne(ip)); }catch(e){ list.push({ip, date:new Date().toISOString().slice(0,10), time:new Date().toLocaleString("zh-CN"), geo:{error:"查询异常："+e.message}, ptr:{ok:false,note:"查询失败"}, dnsbls:[], spamhaus:{note:"查询失败"}, score:0, hosting:false, ipure:{ok:false,note:"查询失败"}, cleanip:{ok:false,note:"未调用"}, suggestions:["这次查询异常，稍后重查一次。"], verdict:{t:"查询失败",c:"unknown"}}); }
+      renderResults(list);
+    }
+    saveToHistory(list);
+    const best = list.slice().sort((a,b)=>b.score-a.score)[0];
+    const worst = list.slice().sort((a,b)=>a.score-b.score)[0];
+    $("#status").textContent = "查完了，共 "+list.length+" 个。最干净："+best.ip+"（"+best.score+" 分），最脏："+worst.ip+"（"+worst.score+" 分）。结果已存到本机历史记录。";
+  } finally { btn.disabled = false; }
+  renderQuickLinks();
+}
+$("#btnCheck").addEventListener("click", runCheck);
+$("#btnClear").addEventListener("click", ()=>{ $("#ips").value=""; renderResults([]); renderQuickLinks(); $("#status").textContent="已清空。"; });
+$("#btnMyIp").addEventListener("click", async ()=>{
+  $("#status").textContent = "正在取本机出口 IP…";
+  try{
+    const d = await fetchJson("https://ipwho.is/", 8000);
+    if(d && d.ip){ addIp(d.ip); $("#status").textContent = "本机出口 IP 是 "+d.ip+"（ipwho.is 测的），已填入。"; return; }
+  }catch(e){}
+  try{
+    const r = await fetch("https://ipinfo.cv/", {signal:AbortSignal.timeout(8000)});
+    const t = (await r.text()).trim().split(/\s+/)[0];
+    if(IPV4.test(t)){ addIp(t); $("#status").textContent = "本机出口 IP 是 "+t+"（ipinfo.cv 测的），已填入。"; return; }
+  }catch(e){}
+  $("#status").textContent = "取本机 IP 失败，可能是接口限速，稍后再试，或手动输入。";
+});
+function addIp(ip){
+  const cur = $("#ips").value.split(/[\s,;]+/).map(s=>s.trim()).filter(Boolean);
+  if(!cur.includes(ip)) cur.push(ip);
+  $("#ips").value = cur.join("\n");
+  renderQuickLinks();
+}
+$$("[data-ip]").forEach(b=>b.addEventListener("click", ()=>{ addIp(b.getAttribute("data-ip")); }));
+$("#ips").addEventListener("input", renderQuickLinks);
+$("#btnExport").addEventListener("click", ()=>{
+  const list = loadHist();
+  if(!list.length){ alert("还没有历史记录"); return; }
+  const csv = "date,ip,score,verdict\n"+list.map(r=>[r.date,r.ip,r.score,(r.verdict||"")].join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
+  a.download = "ip-check-history.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+$("#btnClearHist").addEventListener("click", ()=>{ if(confirm("清空本机全部历史记录？")){ saveHist([]); renderHistory(); } });
+$("#btnSaveKeys").addEventListener("click", ()=>{
+  const v = id => (document.getElementById(id).value||"").trim();
+  localStorage.setItem(KEYS_KEY+"_ipure", v("keyIpure"));
+  localStorage.setItem(KEYS_KEY+"_cleanip", v("keyCleanip"));
+  localStorage.setItem(KEYS_KEY+"_abuse", v("keyAbuse"));
+  localStorage.setItem(KEYS_KEY+"_iqs", v("keyIqs"));
+  localStorage.setItem(KEYS_KEY+"_vt", v("keyVt"));
+  localStorage.setItem(KEYS_KEY+"_scam", v("keyScam"));
+  $("#keySaved").textContent = "已保存到本机浏览器，不会上传。";
+  setTimeout(()=>{ $("#keySaved").textContent=""; }, 3000);
+});
+loadKeysIntoForm();
+renderHistory();
+renderQuickLinks();
+</script>
+</body>
+</html>
